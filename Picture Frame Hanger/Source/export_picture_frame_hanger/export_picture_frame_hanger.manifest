@@ -1,0 +1,10 @@
+{
+	"autodeskProduct": "Fusion",
+	"type": "script",
+	"author": "",
+	"description": {
+		"": "Exports print-oriented STLs and combined 3MF files for every PictureFrameHanger plate size."
+	},
+	"supportedOS": "windows|mac",
+	"editEnabled": true
+}
