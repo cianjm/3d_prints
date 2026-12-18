@@ -49,7 +49,14 @@ def trace(name, item):
  for item in loops:
   if item['area']<=0:continue
   holes=[x for x in loops if x['parent'] is item and x['area']<0]
-  pieces.append('difference() {'+poly(item['p'])+' union() {'+''.join(poly(x['p']) for x in holes)+'}}')
+  # Widen each eye and nose opening by about 0.3 mm per side on the tile.
+  cutouts=[]
+  for hole in holes:
+   # Lower the cat's nose so the enlarged openings retain a black web.
+   lower_nose=name=='filled_cat_head' and max(x for x,y in hole['p'])-min(x for x,y in hole['p']) < w*0.2 and abs(sum(x for x,y in hole['p'])/len(hole['p'])-w/2)<w*0.1
+   shift='translate([0,-0.05]) ' if lower_nose else ''
+   cutouts.append(shift+'offset(r=0.05, $fn=32) '+poly(hole['p']))
+  pieces.append('difference() {'+poly(item['p'])+' union() {'+''.join(cutouts)+'}}')
  print(name,w,h,'components',len(pieces))
  return 'module icon_'+name+'() { union() {\n'+'\n'.join(pieces)+'\n} }\n'
 modules=''.join(trace(k,v) for k,v in items.items())
