@@ -18,31 +18,35 @@
 // Plate width (mm); must be one of the exported sizes.
 plate_width = 100; // [100, 150, 200, 250]
 // Depth behind the frame, from the backboard to the back of the frame (mm). The plate is this minus 0.25 mm thick. Below 7.1 mm, print the bottom spacers instead.
-frame_recess = 7.1; // [7.1:0.05:40]
+frame_recess_depth = 7.1; // [7.1:0.05:50]
 
 /* [Peg notches] */
 // Peg positions in mm from the plate centre, separated by commas. Look at the back of the picture (face down, top edge away from you): negative = left of centre, positive = right. Leave empty for no notches.
-peg_notches = "";
+peg_notch_positions = "";
+// Notch width across the plate (mm).
+peg_notch_width = 6; // [3:0.5:10]
+// Notch length down from the top edge (mm). The slider seats start 12 mm down; the maximum leaves at least 1 mm above them.
+peg_notch_length = 9; // [4:0.5:11]
 
 /* [Hidden] */
-notch_width = 6;        // across the plate (mm)
-notch_length = 9;       // down from the top edge (mm)
-base_recess = 7.1;      // frame_recess the imported STLs were exported at
+base_recess = 7.1;      // Fusion frame_recess the imported STLs were exported at
 clearance = 0.25;       // wall gap behind the plate, from Fusion
 base_thickness = base_recess - clearance;   // 6.85
 plate_height = 31.7929; // Y size of the exported plate
 rabbet_height = 8;      // rabbet along the top edge, backboard side
 rabbet_depth = 2.75;
-// Thickening stretches the plate inside Z ranges where its cross-section
-// doesn't change, so it matches Fusion's extrude exactly:
-main_span = [5.5, 6.5]; // main body: seat chamfers end at Z = 5.15, top at 6.85
-band_span = [1.5, 3.5]; // rabbet band: solid from Z = 0 to 4.1
-// The two are split 1 mm below the rabbet floor, where the plate is solid
-// through its full thickness (the seats end 4 mm lower).
-split_y = plate_height - rabbet_height - 1;
-eps = 0.01;
+band_top = base_thickness - rabbet_depth;   // 4.1, rabbet band's back face
+rabbet_floor_y = plate_height - rabbet_height;
+seat_top_y = plate_height - 12;  // top of the slider seats (Fusion's 12 mm band)
+min_seat_wall = 1;     // plate left between a notch and a seat (mm)
+// Thickening stretches the plate from a Z level up to its back face, over
+// a range where the cross-section doesn't change, so it matches Fusion's
+// extrude exactly:
+main_stretch_z = 5.5;   // main body: seat chamfers end at Z = 5.15
+band_stretch_z = 1.5;   // rabbet band: solid from Z = 0 to band_top
+overlap = 0.5;          // overlap between pieces, inside those ranges
 
-extra = frame_recess - base_recess;
+extra = frame_recess_depth - base_recess;
 thickness = base_thickness + extra;
 stl_path = str("../STLs/frame-plate-", plate_width, "mm-depth-", base_recess, "mm.stl");
 
@@ -66,41 +70,42 @@ function _num(t, i = 0, v = 0, frac = 0, neg = false) =
       frac == 0 ? _num(t, i + 1, v * 10 + d, 0, neg)
                 : _num(t, i + 1, v + d / pow(10, frac), frac + 1, neg);
 
-pegs = [for (t = _split(peg_notches)) _num(t)];
+pegs = [for (t = _split(peg_notch_positions)) _num(t)];
 
 // ---- checks ----
 
-assert(frame_recess >= base_recess - 1e-6,
-       str("frame_recess must be at least ", base_recess, " mm; use the bottom spacers for shallower frames."));
+assert(frame_recess_depth >= base_recess - 1e-6,
+       str("frame_recess_depth must be at least ", base_recess, " mm; use the bottom spacers for shallower frames."));
 for (p = pegs)
     assert(abs(p) <= plate_width / 2,
            str("Peg at ", p, " mm is off the ", plate_width, " mm plate."));
+assert(peg_notch_width >= 3 && peg_notch_width <= 10, "peg_notch_width must be 3 to 10 mm.");
+assert(peg_notch_length >= 4 && peg_notch_length <= plate_height - seat_top_y - min_seat_wall + 1e-6,
+       str("peg_notch_length must be 4 to ", plate_height - seat_top_y - min_seat_wall, " mm."));
 
-echo(str("Plate ", plate_width, " mm wide, ", thickness, " mm thick, for a ", frame_recess, " mm frame recess"));
+echo(str("Plate ", plate_width, " mm wide, ", thickness, " mm thick, for a ", frame_recess_depth, " mm frame recess"));
 echo(str("Peg notches (mm from centre, viewed from the back of the picture): ", pegs));
 
 // ---- geometry ----
 
 module base_plate() { import(stl_path, convexity = 10); }
 
-// The part of the plate between y0 and y1, made `by` thicker by stretching
-// the Z range span = [z0, z1], where its cross-section must be constant.
-// Only translate and scale are used, so the walls of the three pieces line
-// up exactly and the union stays clean.
-module stretched(y0, y1, span, by) {
-    module region(z0, z1) {
-        intersection() {
-            base_plate();
-            translate([-1, y0, z0]) cube([plate_width + 2, y1 - y0, z1 - z0]);
-        }
+module region(y0, y1, z0, z1) {
+    intersection() {
+        base_plate();
+        translate([-1, y0, z0]) cube([plate_width + 2, y1 - y0, z1 - z0]);
     }
-    z0 = span[0];
-    z1 = span[1];
+}
+
+// The part of the plate between y0 and y1, with everything from z0 up to
+// its back face at `top` scaled in Z so that face moves up by `by`. The
+// cross-section must be constant from z0 to top. Scaling keeps every wall
+// in place in X and Y, so the two pieces line up exactly.
+module stretched(y0, y1, z0, top, by) {
     union() {
-        region(-1, z1);
-        translate([0, 0, z0]) scale([1, 1, (z1 - z0 + by) / (z1 - z0)])
-            translate([0, 0, -z0]) region(z0, z1);
-        translate([0, 0, by]) region(z0, base_thickness + 1);
+        region(y0, y1, -1, z0 + overlap);
+        translate([0, 0, z0]) scale([1, 1, (top - z0 + by) / (top - z0)])
+            translate([0, 0, -z0]) region(y0, y1, z0, base_thickness + 1);
     }
 }
 
@@ -109,8 +114,16 @@ module thick_plate() {
         base_plate();
     } else {
         union() {
-            stretched(-1, split_y + eps, main_span, extra);
-            stretched(split_y - eps, plate_height + 1, band_span, extra);
+            // Main body. The strip of rabbet band it includes sits below
+            // main_stretch_z, so it isn't stretched; the band piece covers it.
+            stretched(-1, rabbet_floor_y + overlap, main_stretch_z, base_thickness, extra);
+            // Rabbet band. The strip of main body it includes gets stretched
+            // too far, so clip it to just above the new band face: what's
+            // left is inside the main body piece.
+            intersection() {
+                stretched(rabbet_floor_y - overlap, plate_height + 1, band_stretch_z, band_top, extra);
+                translate([-1, -1, -1]) cube([plate_width + 2, plate_height + 2, band_top + extra + overlap + 1]);
+            }
         }
     }
 }
@@ -121,6 +134,6 @@ module thick_plate() {
 difference() {
     thick_plate();
     for (p = pegs)
-        translate([plate_width / 2 - p - notch_width / 2, plate_height - notch_length, -1])
-            cube([notch_width, notch_length + 1, thickness + 2]);
+        translate([plate_width / 2 - p - peg_notch_width / 2, plate_height - peg_notch_length, -1])
+            cube([peg_notch_width, peg_notch_length + 1, thickness + 2]);
 }
