@@ -568,6 +568,17 @@ def export_all(app):
     if SAVE_PREVIEW_IMAGE and app.activeViewport:
         app.activeViewport.saveAsImageFile(os.path.join(design_dir, 'assembly-preview.png'), 1600, 1000)
         report.append('Preview image: Design/assembly-preview.png')
+    builder = os.path.join(source_dir, 'build_makerworld_scad.py')
+    if os.path.exists(builder):
+        # Re-embed the new plate meshes in the MakerWorld SCAD.
+        try:
+            namespace = {'__file__': builder, '__name__': 'build_makerworld_scad'}
+            with open(builder, encoding='utf-8') as f:
+                exec(compile(f.read(), builder, 'exec'), namespace)
+            namespace['main']()
+            report.append('MakerWorld SCAD: Source/frame-plate-makerworld.scad')
+        except Exception as error:
+            report.append('WARNING: could not rebuild frame-plate-makerworld.scad: %s' % error)
     report.append('Parameters restored: %s = %s, %s = %s'
                   % (WIDTH_PARAM, original_width, RECESS_PARAM, original_recess))
     return report
