@@ -90,7 +90,7 @@ SHARED_PARTS = [
     ('ClampScrew', 'clamp-screw', 'back_down', SCREWS_PER_SET),
 ]
 CLEAT_PART = ('WallCleat', 'wall-cleat', 'back_down', 1)
-PLATE_PART = ('FramePlate', 'frame-plate', 'front_down', 1)
+PLATE_PART = ('FramePlate', 'frame-plate', 'back_down', 1)
 SPACER_PART = ('BottomSpacer', 'bottom-spacer', 'back_down', SPACERS_PER_SET)
 
 WIDTH_PARAM = 'plate_total_width'
